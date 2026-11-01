@@ -1,0 +1,54 @@
+# nginx proxy address - http://172.17.0.1:64350
+
+name: speedtest
+x-logging: &default-logging
+  options:
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
+
+services:
+  app:
+    image: adolfintel/speedtest:latest
+    container_name: speedtest-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: ${BASE_HOST_NAME:-$HOSTNAME}
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: speedtest-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      MODE: ${SPEEDTEST_MODE:-standalone}
+      TITLE: ${SPEEDTEST_TITLE:-LibreSpeed}
+      TELEMETRY: ${SPEEDTEST_TELEMETRY:-false}
+    volumes:
+      - './volumes/data/speedtest:/data:z'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8080']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.docker.network=traefik'
+      - 'traefik.http.routers.speedtest-app.entrypoints=http'
+      - 'traefik.http.routers.speedtest-app.rule=Host(`${BASE_HOST_NAME:-$HOSTNAME}`)'
+      - 'traefik.http.routers.speedtest-app.middlewares=speedtest-app-https-redirect'
+      - 'traefik.http.middlewares.speedtest-app-https-redirect.redirectscheme.scheme=https'
+      - 'traefik.http.routers.speedtest-app-secure.entrypoints=https'
+      - 'traefik.http.routers.speedtest-app-secure.rule=Host(`${BASE_HOST_NAME:-$HOSTNAME}`)'
+      - 'traefik.http.routers.speedtest-app-secure.tls.certresolver=cloudflare'
+      - 'traefik.http.routers.speedtest-app-secure.service=speedtest-app'
+      - 'traefik.http.services.speedtest-app.loadbalancer.server.port=8080'
+    networks:
+      - speedtest
+      - traefik
+
+networks:
+  speedtest:
+    name: speedtest
+    external: false
+  traefik:
+    external: true

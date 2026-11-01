@@ -1,14 +1,21 @@
-## 👋 Welcome to speedtest 🚀
+## 👋 Welcome to LibreSpeed 🚀
 
 Self-hosted internet speed test server
 
 ## 📋 Description
 
-Self-hosted internet speed test server
+LibreSpeed is a self-hosted internet speed test server. It measures download
+and upload bandwidth between the browser and the host, along with ping and
+jitter, using the same technique as the well known public speed test sites.
+This stack runs the LibreSpeed container behind the host nginx proxy.
+
+The server runs in standalone mode, so the web UI and the speed test endpoint
+are the same container on port 8080. No result database is involved, but the
+image keeps its uploaded test files under `/data`.
 
 ## 🚀 Services
 
-- **speedtest**: speedtest/speedtest:latest
+- **app**: adolfintel/speedtest:latest
 
 ## 📦 Installation
 
@@ -21,7 +28,8 @@ curl -q -LSsf "https://raw.githubusercontent.com/composemgr/speedtest/main/docke
 ```bash
 git clone "https://github.com/composemgr/speedtest" ~/.local/srv/docker/speedtest
 cd ~/.local/srv/docker/speedtest
-docker compose up -d
+cp default.env .env
+docker compose --env-file .env up -d
 ```
 
 ### Option 3: Using composemgr
@@ -35,44 +43,88 @@ composemgr install speedtest
 
 ```shell
 TZ=America/New_York
-SERVICE_USER=1000
-SERVICE_GROUP=1000
+SPEEDTEST_MODE=standalone
+SPEEDTEST_TITLE=LibreSpeed
+SPEEDTEST_TELEMETRY=false
 ```
 
 See `docker-compose.yaml` for complete list of configurable options.
 
+### Environment Files
+
+`default.env.sample` holds the full set of variables and is copied to `.env`
+before starting the stack:
+
+```bash
+cp default.env .env
+docker compose --env-file .env up -d
+```
+
+`app.env.sample` holds the app-specific overrides and is copied to `app.env`:
+
+```bash
+cp app.env.sample app.env
+```
+
+`composemgr up` applies `app.env` and `default.env` automatically. Raw
+`docker compose` commands need `--env-file .env` to pick up the same values.
+
+### Reverse Proxy
+
+Three standalone compose files ship in this repo:
+
+| File | Use |
+|------|-----|
+| `docker-compose.yaml` | Default, published on `172.17.0.1:64350` |
+| `docker-compose.traefik.yaml` | Behind an existing external `traefik` network |
+| `docker-compose.tunnel.yaml` | Behind an existing external `cloudflare` tunnel network |
+
+```bash
+docker compose -f docker-compose.traefik.yaml --env-file .env up -d
+```
+
 ## 🌐 Access
 
-- **Web Interface**: http://172.17.0.1:8102
+- **Web Interface**: http://172.17.0.1:64350
 
 ## 📂 Volumes
 
-- `./volumes/config/speedtest` - Data storage
-- `./volumes/data/speedtest` - Data storage
+- `./volumes/data/speedtest` - Uploaded and temporary test files
+
+## 🔐 Security
+
+- Keep `SPEEDTEST_TELEMETRY` set to `false` unless you want the server sending
+  anonymous usage data upstream
+- Do not expose the UI to the open internet, anyone who can reach it can
+  saturate your uplink and your host's CPU
+- Use HTTPS via the reverse proxy in production, plain HTTP will report
+  inaccurate results for most clients
+- The container is published only on the dockerhost address `172.17.0.1`
+- Regularly update Docker images for security patches
 
 ## 🔍 Logging
 
 ```shell
-docker compose logs -f speedtest
+docker compose --env-file .env logs -f app
 ```
 
 ## 🛠️ Management
 
 ```bash
 # Start services
-docker compose up -d
+docker compose --env-file .env up -d
 
 # Stop services
-docker compose down
+docker compose --env-file .env down
 
 # Update to latest images
-docker compose pull && docker compose up -d
+docker compose --env-file .env pull && docker compose --env-file .env up -d
 
 # View logs
-docker compose logs -f
+docker compose --env-file .env logs -f
 
 # Restart services
-docker compose restart
+docker compose --env-file .env restart
 ```
 
 ## 📋 Requirements
